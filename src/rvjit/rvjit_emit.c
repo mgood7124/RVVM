@@ -40,6 +40,8 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #define VM_TLB_E           offsetof(rvvm_tlb_entry_t, e)
 
 #define VM_TLB_SHIFT       5
+#define VM_PAGE_MASK       0xFFF
+#define VM_PAGE_SIZE       0x1000
 
 void rvjit_emit_init(rvjit_block_t* block)
 {
@@ -834,7 +836,18 @@ static void rvjit_tlb_lookup(rvjit_block_t* block, regid_t haddr, regid_t vaddr,
     rvjit64_native_ld(block, haddr, a2, VM_TLB_OFFSET + moff);
     if (align > 1) {
         rvjit64_native_xor(block, haddr, haddr, a3);
+#if defined(RVJIT_X86) || defined(RVJIT_ARM64)
+        /*
+         * x86-64 and AArch64 support ordinary unaligned RAM accesses.
+         * Only reject an access that crosses a guest page boundary: the
+         * second page needs its own translation and permission check.
+         */
+        rvjit64_native_andi(block, a3, hvaddr, VM_PAGE_MASK);
+        rvjit64_native_sltiu(block, a3, a3, VM_PAGE_SIZE + 1 - align);
+        rvjit64_native_xori(block, a3, a3, 1);
+#else
         rvjit64_native_andi(block, a3, hvaddr, (align - 1));
+#endif
         rvjit64_native_or(block, a3, a3, haddr);
     } else {
         rvjit64_native_xor(block, a3, a3, haddr);
@@ -874,7 +887,18 @@ static void rvjit_tlb_lookup(rvjit_block_t* block, regid_t haddr, regid_t vaddr,
     rvjit32_native_lw(block, haddr, a2, VM_TLB_OFFSET + moff);
     if (align > 1) {
         rvjit32_native_xor(block, haddr, haddr, a3);
+#if defined(RVJIT_X86) || defined(RVJIT_ARM64)
+        /*
+         * x86 and AArch64 support ordinary unaligned RAM accesses.
+         * Reject only accesses that cross a guest page boundary; the
+         * second page requires an independent translation and permission check.
+         */
+        rvjit32_native_andi(block, a3, hvaddr, RISCV_PAGE_MASK);
+        rvjit32_native_sltiu(block, a3, a3, RISCV_PAGE_SIZE + 1 - align);
+        rvjit32_native_xori(block, a3, a3, 1);
+#else
         rvjit32_native_andi(block, a3, hvaddr, (align - 1));
+#endif
         rvjit32_native_or(block, a3, a3, haddr);
     } else {
         rvjit32_native_xor(block, a3, a3, haddr);
