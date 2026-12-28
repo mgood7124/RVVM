@@ -40,6 +40,8 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #define VM_TLB_E           offsetof(rvvm_tlb_entry_t, e)
 
 #define VM_TLB_SHIFT       5
+#define VM_PAGE_MASK       0xFFF
+#define VM_PAGE_SIZE       0x1000
 
 void rvjit_emit_init(rvjit_block_t* block)
 {
@@ -840,8 +842,8 @@ static void rvjit_tlb_lookup(rvjit_block_t* block, regid_t haddr, regid_t vaddr,
          * Only reject an access that crosses a guest page boundary: the
          * second page needs its own translation and permission check.
          */
-        rvjit64_native_andi(block, a3, hvaddr, RISCV_PAGE_MASK);
-        rvjit64_native_sltiu(block, a3, a3, RISCV_PAGE_SIZE + 1 - align);
+        rvjit64_native_andi(block, a3, hvaddr, VM_PAGE_MASK);
+        rvjit64_native_sltiu(block, a3, a3, VM_PAGE_SIZE + 1 - align);
         rvjit64_native_xori(block, a3, a3, 1);
 #else
         rvjit64_native_andi(block, a3, hvaddr, (align - 1));
